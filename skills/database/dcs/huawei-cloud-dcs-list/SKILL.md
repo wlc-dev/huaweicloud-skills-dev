@@ -395,3 +395,4 @@ default names list, empty, filter, exact-name and error paths.
 | [references/dataflow-diagram.md](references/dataflow-diagram.md) | Mermaid data flow diagram |
 | [references/acceptance-criteria.md](references/acceptance-criteria.md) | Acceptance criteria checklist |
 | [references/read-only-guard.md](references/read-only-guard.md) | Read-only guard layers, exemptions and error behavior |
+| [references/output-formats.md](references/output-formats.md) | Output modes, precedence, Markdown/CSV contracts and file output |
