@@ -748,6 +748,19 @@ class TestMain(unittest.TestCase):
         self.assertNotIn("- cache-demo-02", out)
         self.assertFalse(any("--name=" in part for part in fake.calls[0]))
 
+    def test_name_equal_keeps_tags_filter(self):
+        fake = FakeRunner([(
+            json.dumps({"instances": [INSTANCE_1], "instance_num": 1}), "", 0)])
+        with mock.patch("list_dcs.subprocess.run", fake), \
+                mock.patch("sys.stdout") as stdout, \
+                mock.patch("sys.stderr"):
+            rc = main(["--name-equal", "--name", "CACHE-DEMO-01",
+                       "--tags", "env=prod"])
+        out = "".join(c[0][0] for c in stdout.write.call_args_list)
+        self.assertEqual(rc, 0)
+        self.assertIn("cache-demo-01", out)
+        self.assertTrue(any("--tags=env=prod" in part for part in fake.calls[0]))
+
     def test_sort_by_invalid_value_lists_choices(self):
         # ``created`` must never reach the write-intent guard as ``create``;
         # an unknown value is still rejected with the allowed choices.

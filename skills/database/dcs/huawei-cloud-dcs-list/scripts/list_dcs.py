@@ -1079,7 +1079,9 @@ def main(argv=None):
             instance_id=args.instance_id,
             ip=args.ip,
             status=args.status,
-            tags=args.tags if not args.name_equal else None,
+            # Keep server-side tag filtering even with client-side --name-equal;
+            # only the fuzzy name parameter is dropped.
+            tags=args.tags,
             limit=args.page_size,
             project_id=args.project_id,
         )
