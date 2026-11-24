@@ -394,3 +394,4 @@ default names list, empty, filter, exact-name and error paths.
 | [references/verification-method.md](references/verification-method.md) | How the skill and its tests were verified |
 | [references/dataflow-diagram.md](references/dataflow-diagram.md) | Mermaid data flow diagram |
 | [references/acceptance-criteria.md](references/acceptance-criteria.md) | Acceptance criteria checklist |
+| [references/read-only-guard.md](references/read-only-guard.md) | Read-only guard layers, exemptions and error behavior |
