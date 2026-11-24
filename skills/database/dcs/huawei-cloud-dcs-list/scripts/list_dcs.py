@@ -610,6 +610,8 @@ def list_instances(region, name=None, instance_id=None, ip=None, status=None,
     return instances
 
 
+# DCS returns az_codes / tags as JSON arrays; flatten them into comma-separated
+# cells so table and Markdown output stay single-line and deterministic.
 def normalize_instance(instance):
     """Flatten az_codes / tags lists into table-friendly cells."""
     flat = dict(instance)
