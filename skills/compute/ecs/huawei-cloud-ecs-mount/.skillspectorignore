@@ -1,0 +1,10 @@
+{
+  "PE5:SKILL.md:116": "误报：ECS 数据盘设备名参数 --device /dev/vdb（对应 KooCLI --volumeAttachment.device），非 docker --device 容器设备直通；该行无 --privileged/--cap-add/host namespace/nsenter 等逃逸特征",
+  "PE5:SKILL.md:117": "误报：同一条 disk attach 的 --confirm 确认示例，--device /dev/vdb 是 ECS 云盘在实例内的设备名（业务参数），非 docker --device 直通",
+  "PE5:SKILL.md:139": "误报：Core Commands 中的 disk attach 示例，--device /dev/vdb 为 ECS 数据盘设备名参数，对应 KooCLI --volumeAttachment.device，非容器设备直通",
+  "PE5:SKILL.md:145": "误报：disk batch-attach 示例，--device /dev/vdb 为 ECS 数据盘设备名参数，对应 KooCLI --volumeAttachment.device，非容器设备直通",
+  "PE5:skills/compute/ecs/huawei-cloud-ecs-mount/SKILL.md:116": "误报：ECS 数据盘设备名参数 --device /dev/vdb（对应 KooCLI --volumeAttachment.device），非 docker --device 容器设备直通；该行无 --privileged/--cap-add/host namespace/nsenter 等逃逸特征",
+  "PE5:skills/compute/ecs/huawei-cloud-ecs-mount/SKILL.md:117": "误报：同一条 disk attach 的 --confirm 确认示例，--device /dev/vdb 是 ECS 云盘在实例内的设备名（业务参数），非 docker --device 直通",
+  "PE5:skills/compute/ecs/huawei-cloud-ecs-mount/SKILL.md:139": "误报：Core Commands 中的 disk attach 示例，--device /dev/vdb 为 ECS 数据盘设备名参数，对应 KooCLI --volumeAttachment.device，非容器设备直通",
+  "PE5:skills/compute/ecs/huawei-cloud-ecs-mount/SKILL.md:145": "误报：disk batch-attach 示例，--device /dev/vdb 为 ECS 数据盘设备名参数，对应 KooCLI --volumeAttachment.device，非容器设备直通"
+}
