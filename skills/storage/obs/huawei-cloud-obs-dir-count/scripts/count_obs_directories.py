@@ -2,7 +2,10 @@
 # -*- coding: utf-8 -*-
 """Count the number of directories (folders) in a Huawei Cloud OBS bucket.
 
-Prints ONLY the count (a single integer) — nothing else.
+Default (``--format count``) prints ONLY the count (a single integer).
+``--format md`` additionally renders the same count into a local Markdown
+report (``obs_dir_count_<region>_<timestamp>.md`` by default) and prints the
+report path — the OBS side stays read-only in both modes.
 
 Primary executor : KooCLI obsutil-backed `hcloud OBS ls <cloud_url> -d`
                    (counts immediate subdirectories at the given level).
@@ -12,11 +15,14 @@ Fallback executor: huaweicloudsdkobs Python SDK
 Usage:
   python3 count_obs_directories.py --bucket <bucket> [--prefix <prefix>]
       [--recursive] [--region <region>] [--executor cli|sdk|auto]
+      [--format count|md] [--output <path.md>]
 
 Examples:
   python3 count_obs_directories.py --bucket my-bucket
   python3 count_obs_directories.py --bucket my-bucket --prefix photos
   python3 count_obs_directories.py --bucket my-bucket --recursive
+  python3 count_obs_directories.py --bucket my-bucket --format md
+  python3 count_obs_directories.py --bucket my-bucket --format md --output reports/count.md
 """
 
 import argparse
@@ -24,6 +30,17 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+from datetime import datetime
+
+# Keep the shipped skill directory clean: never emit __pycache__/*.pyc.
+sys.dont_write_bytecode = True
+
+
+DEFAULT_FILENAME_PREFIX = "obs_dir_count"
+REPORT_TITLE = "华为云 OBS 目录数量统计报表"
+# Fallback marker used when an optional field is empty in the report table.
+_FIELD_MISSING = "-"
 
 
 CONFIG_GUIDANCE = (
@@ -281,9 +298,150 @@ def _check_prerequisites(executor, recursive):
         )
 
 
+class ReportError(Exception):
+    """Markdown 报表无法写出（路径不可用 / 写入失败）。"""
+
+
+def _md_cell(value):
+    """把单个单元格渲染成字符串；空值显示为 '-' 并防止破坏表格结构。"""
+    if value is None or value == "":
+        return _FIELD_MISSING
+    return (str(value).replace("|", "\\|")
+            .replace("\n", " ").replace("\r", " "))
+
+
+def count_mode_label(recursive):
+    """统计模式标签：recursive / immediate。"""
+    return "recursive" if recursive else "immediate"
+
+
+def render_markdown(bucket, prefix, recursive, count, region, generated_at):
+    """把一次目录计数的结果渲染成 Markdown 报表文本。
+
+    入参：
+        bucket       桶名
+        prefix       统计使用的前缀（空串表示桶根目录）
+        recursive    是否递归统计（决定「统计模式」一列）
+        count        目录数量（int）
+        region       区域
+        generated_at 统计时间（已格式化字符串）
+
+    返回：报表正文（str）；表头固定为 项目 / 值，字段顺序固定，便于外部解析。
+    """
+    mode = count_mode_label(recursive)
+    prefix_display = (prefix.strip("/") + "/") if prefix else "/"
+    scope = ("前缀 %s" % prefix_display) if prefix else "桶根目录 /"
+    rows = [
+        ("桶名", bucket),
+        ("前缀", prefix_display),
+        ("统计模式", mode),
+        ("目录数量", count),
+        ("Region", region),
+        ("统计时间", generated_at),
+    ]
+
+    lines = ["# " + REPORT_TITLE, ""]
+    lines.append("| 项目 | 值 |")
+    lines.append("| --- | --- |")
+    for key, value in rows:
+        lines.append("| %s | %s |" % (_md_cell(key), _md_cell(value)))
+    lines.append("")
+    lines.append("## 说明")
+    lines.append("")
+    if recursive:
+        lines.append("- 统计模式 `recursive`：统计 %s 下所有层级目录的总数。" % scope)
+    else:
+        lines.append("- 统计模式 `immediate`：只统计 %s 下的直接子目录数量，不含更深层级。" % scope)
+    lines.append("- 目录口径为 OBS 公共前缀（common prefix，以 `/` 结尾）；本报表不统计文件/对象数量。")
+    lines.append("- 本次统计为只读查询，未对 OBS 桶做任何创建、修改或删除操作。")
+    return "\n".join(lines)
+
+
+def default_output_path(region):
+    """默认文件名：obs_dir_count_<region>_<timestamp>.md（落在当前工作目录）。"""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return "%s_%s_%s.md" % (DEFAULT_FILENAME_PREFIX, region, stamp)
+
+
+def write_markdown_report(output_path, text):
+    """把报表文本写到 output_path，返回写出的绝对路径。
+
+    父目录按需自动创建；先写临时文件再原子替换，中断或失败不会留下半成品文件。
+    失败（目录不可建 / 不可写）→ 抛 ReportError（中文提示），调用方按 exit 1 处理。
+    """
+    output_path = os.path.abspath(output_path)
+    output_dir = os.path.dirname(output_path)
+    if output_dir and not os.path.isdir(output_dir):
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+        except OSError as exc:
+            raise ReportError(
+                "错误：无法创建报表输出目录 %r：%s。请检查 --output 路径是否存在且可写。"
+                % (output_dir, exc)
+            )
+
+    tmp_path = None
+    try:
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=".%s." % DEFAULT_FILENAME_PREFIX, suffix=".tmp",
+            dir=output_dir or ".",
+        )
+        os.close(fd)
+        with open(tmp_path, "w", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+        os.replace(tmp_path, output_path)
+    except Exception as exc:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        raise ReportError(
+            "错误：Markdown 报表写出失败：%r：%s。请检查目标目录是否存在且可写。"
+            % (output_path, exc)
+        )
+    return output_path
+
+
+def _count_directories(executor, region, bucket, prefix, recursive):
+    """按 executor 选择执行路径，返回目录数量（int）；统计逻辑与既有行为一致。"""
+    # --- Auto: prefer CLI for immediate counts, SDK for recursive ---
+    if executor == "auto":
+        if recursive:
+            _check_prerequisites("sdk", recursive)
+            client = _build_sdk_client(region)
+            return count_sdk_recursive(client, bucket, prefix)
+        _check_prerequisites("auto", recursive)
+        try:
+            return count_cli_immediate(bucket, prefix)
+        except Exception as exc:
+            try:
+                client = _build_sdk_client(region)
+                return count_sdk_immediate(client, bucket, prefix)
+            except Exception as sdk_exc:
+                raise sdk_exc from exc
+
+    # --- Explicit executor ---
+    if executor == "cli":
+        if recursive:
+            # CLI has no recursive flag; fall back to the SDK for recursive counting.
+            _check_prerequisites("sdk", recursive)
+            client = _build_sdk_client(region)
+            return count_sdk_recursive(client, bucket, prefix)
+        _check_prerequisites("cli", recursive)
+        return count_cli_immediate(bucket, prefix)
+
+    _check_prerequisites("sdk", recursive)
+    client = _build_sdk_client(region)
+    if recursive:
+        return count_sdk_recursive(client, bucket, prefix)
+    return count_sdk_immediate(client, bucket, prefix)
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Count directories in a Huawei Cloud OBS bucket. Prints ONLY the count."
+        description="Count directories in a Huawei Cloud OBS bucket. "
+                    "--format count prints ONLY the count; --format md writes a local Markdown report."
     )
     parser.add_argument("--bucket", required=True, help="OBS bucket name")
     parser.add_argument("--prefix", default="", help="Optional directory prefix to count under")
@@ -293,49 +451,20 @@ def main():
         "--executor", default="auto", choices=["auto", "cli", "sdk"],
         help="Execution method: cli (hcloud obsutil), sdk (python SDK), auto (try cli first, fallback to sdk)",
     )
+    parser.add_argument(
+        "--format", default="count", choices=["count", "md"],
+        help="count (default): print only the integer; md: also write a local Markdown report",
+    )
+    parser.add_argument(
+        "--output", default=None,
+        help="Markdown 报表写出路径（仅 --format md 生效；缺省 = 当前目录 obs_dir_count_<region>_<timestamp>.md）",
+    )
     args = parser.parse_args()
 
     recursive = args.recursive
 
     try:
-        # --- Auto: prefer CLI for immediate counts, SDK for recursive ---
-        if args.executor == "auto":
-            if recursive:
-                _check_prerequisites("sdk", recursive)
-                client = _build_sdk_client(args.region)
-                print(count_sdk_recursive(client, args.bucket, args.prefix))
-                return
-            _check_prerequisites("auto", recursive)
-            try:
-                print(count_cli_immediate(args.bucket, args.prefix))
-                return
-            except Exception as exc:
-                try:
-                    client = _build_sdk_client(args.region)
-                    print(count_sdk_immediate(client, args.bucket, args.prefix))
-                    return
-                except Exception as sdk_exc:
-                    raise sdk_exc from exc
-
-        # --- Explicit executor ---
-        if args.executor == "cli":
-            if recursive:
-                # CLI has no recursive flag; fall back to the SDK for recursive counting.
-                _check_prerequisites("sdk", recursive)
-                client = _build_sdk_client(args.region)
-                print(count_sdk_recursive(client, args.bucket, args.prefix))
-                return
-            _check_prerequisites("cli", recursive)
-            print(count_cli_immediate(args.bucket, args.prefix))
-            return
-
-        _check_prerequisites("sdk", recursive)
-        client = _build_sdk_client(args.region)
-        if recursive:
-            print(count_sdk_recursive(client, args.bucket, args.prefix))
-        else:
-            print(count_sdk_immediate(client, args.bucket, args.prefix))
-
+        count = _count_directories(args.executor, args.region, args.bucket, args.prefix, recursive)
     except Exception as exc:
         hint = _translate_sdk_error(exc)
         if hint:
@@ -343,6 +472,27 @@ def main():
         else:
             print(str(exc), file=sys.stderr)
         sys.exit(1)
+
+    if args.format != "md":
+        # Zero regression: count mode keeps stdout to a single integer.
+        if args.output:
+            print("提示：--output 仅在 --format md 时生效，本次已忽略（count 模式只输出目录数量）。",
+                  file=sys.stderr)
+        print(count)
+        return
+
+    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    report = render_markdown(
+        bucket=args.bucket, prefix=args.prefix, recursive=recursive,
+        count=count, region=args.region, generated_at=generated_at,
+    )
+    target = args.output or default_output_path(args.region)
+    try:
+        written = write_markdown_report(target, report)
+    except ReportError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    print("已生成 Markdown 报表：%s" % written)
 
 
 if __name__ == "__main__":

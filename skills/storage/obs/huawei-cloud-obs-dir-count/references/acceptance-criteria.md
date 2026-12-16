@@ -12,6 +12,21 @@
 | AC-06 | SDK fallback works | `--executor sdk` returns the same immediate count as the CLI path |
 | AC-07 | Read-only guarantee | No create/update/delete operation is invoked by this skill |
 
+## Markdown Output Criteria
+
+| # | Criterion | Verification |
+|---|-----------|--------------|
+| AC-M1 | New flags documented and accepted | `python3 scripts/count_obs_directories.py --help` exits 0 and lists `--format {count,md}` and `--output` |
+| AC-M2 | Default behavior unchanged | `--bucket <bucket>` (no `--format`) still prints one integer and nothing else on stdout; exit code unchanged |
+| AC-M3 | `md` writes the default-named report | `--bucket <bucket> --format md` creates `obs_dir_count_<region>_<timestamp>.md` in the current directory (timestamp `YYYYMMDD_HHMMSS`) and prints exactly one line with its path |
+| AC-M4 | Report fields complete | The `.md` contains a `项目`/`值` table with 桶名 / 前缀 / 统计模式 / 目录数量 / Region / 统计时间, plus an explanation section; table rows and header separator are intact |
+| AC-M5 | `--output` path honored, parents created | `--format md --output <nested>/<name>.md` writes to that exact path and creates missing parent directories |
+| AC-M6 | Write failure is clean | When the output path cannot be created/written: Chinese error on stderr, exit 1, no `.md` and no `.tmp` residue left behind |
+| AC-M7 | Count stays identical in `md` mode | The 目录数量 value equals the integer the same command prints in `count` mode, for `--prefix` / `--recursive` / `--executor sdk` combinations |
+| AC-M8 | 统计模式 consistently reflects the flags | `统计模式` is `immediate` without `--recursive` and `recursive` with `--recursive`, including `--executor sdk` / `--executor cli --recursive` |
+| AC-M9 | Zero OBS writes | `md` mode performs the same read-only listing as `count` mode; no bucket/object create, modify or delete call is made |
+| AC-M10 | No new dependency | The report rendering/writing uses the Python standard library only; `huaweicloudsdkobs` remains the sole optional package (SDK path) |
+
 ## Security Criteria
 
 | # | Criterion | Verification |
