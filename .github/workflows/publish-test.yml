@@ -1,0 +1,47 @@
+name: publish-npm-test
+
+on:
+  push:
+    tags:
+      - 'v*-test.*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm-test
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'wlc-dev/huaweicloud-skills-dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: assert tag matches package version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: validate skills
+        run: node scripts/validate-skills.mjs
+
+      - name: pack dry run
+        run: npm pack --dry-run
+
+      - name: check npm token
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          test -n "$NODE_AUTH_TOKEN" || { echo "::error::NPM_TOKEN secret is not configured"; exit 1; }
+
+      - name: publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --tag test

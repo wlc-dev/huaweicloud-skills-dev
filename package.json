@@ -1,0 +1,25 @@
+{
+  "name": "huaweicloudskillsdev",
+  "version": "0.1.0-test.1",
+  "description": "Huawei Cloud Skills - npm sync experiment",
+  "license": "MIT",
+  "files": [
+    "skills/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wlc-dev/huaweicloud-skills-dev.git"
+  },
+  "publishConfig": {
+    "tag": "test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "validate": "node scripts/validate-skills.mjs",
+    "prepublishOnly": "node scripts/validate-skills.mjs"
+  }
+}
