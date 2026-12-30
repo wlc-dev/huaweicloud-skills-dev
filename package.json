@@ -1,10 +1,10 @@
 {
   "name": "huaweicloudskillsdev",
-  "version": "0.1.0-test.1",
+  "version": "0.1.0-test.2",
   "description": "Huawei Cloud Skills - npm sync experiment",
   "license": "MIT",
   "files": [
-    "skills/",
+    "dist/",
     "README.md",
     "LICENSE"
   ],
@@ -19,7 +19,9 @@
     "node": ">=18"
   },
   "scripts": {
+    "build": "node scripts/build-dist.mjs",
     "validate": "node scripts/validate-skills.mjs",
-    "prepublishOnly": "node scripts/validate-skills.mjs"
+    "prepack": "node scripts/build-dist.mjs",
+    "prepublishOnly": "node scripts/build-dist.mjs && node scripts/validate-skills.mjs"
   }
 }
